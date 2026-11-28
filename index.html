@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -35,12 +35,12 @@
 <body>
 <div class="container">
   <header>
-    <h1>🎙️ Kiranakhata Voice</h1>
-    <span class="badge">Offline-Ready · Zero API Keys Needed</span>
+    <h1>Kiranakhata Voice</h1>
+    <span class="badge">Offline-Ready | Zero API Keys Needed</span>
   </header>
 
   <div class="mic-card">
-    <button id="micBtn" class="mic-btn" onclick="toggleMic()">🎤 Tap & Speak (Hinglish / English)</button>
+    <button id="micBtn" class="mic-btn" onclick="toggleMic()">Tap &amp; Speak (Hinglish / English)</button>
     <div class="chips">
       <span class="chip" onclick="sendText(this.innerText)">Add 145 rupees to Ramesh Sharma's khata for 2kg rice and cooking oil. Add Tata Salt to my reorder list.</span>
       <span class="chip" onclick="sendText(this.innerText)">Ramesh Sharma gave 500 rupees cash.</span>
@@ -50,14 +50,14 @@
     <div class="sim-row">
       <input id="cmdInput" placeholder="Or type/simulate voice command here..." onkeydown="if(event.key==='Enter') sendText(this.value)" />
       <button class="sec" onclick="sendText(document.getElementById('cmdInput').value)">Run</button>
-      <button class="undo" onclick="sendText('Cancel last entry')">↩ Undo</button>
+      <button class="undo" onclick="sendText('Cancel last entry')">Undo</button>
     </div>
     <div id="replyBox" class="reply">Assistant ready. Tap the mic or click a sample phrase above.</div>
   </div>
 
   <div class="grid">
     <div class="card">
-      <h3>📒 Customer Udhaar Khata</h3>
+      <h3>Customer Udhaar Khata</h3>
       <table>
         <thead><tr><th>Customer</th><th>Last Entry</th><th>Pending</th></tr></thead>
         <tbody id="khataBody"></tbody>
@@ -65,11 +65,11 @@
     </div>
     <div>
       <div class="card" style="margin-bottom:16px;">
-        <h3>🛒 Today's Reorder List</h3>
+        <h3>Today's Reorder List</h3>
         <ul id="reorderBody" style="padding-left:18px; margin:8px 0;"></ul>
       </div>
       <div class="card">
-        <h3>💬 WhatsApp Receipt Queue</h3>
+        <h3>WhatsApp Receipt Queue</h3>
         <div id="waBody"><small style="color:#6b7280;">Receipts appear here after transactions.</small></div>
       </div>
     </div>
@@ -91,21 +91,62 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
   recognition.onend = () => {
     const btn = document.getElementById('micBtn');
     btn.classList.remove('listening');
-    btn.innerText = '🎤 Tap & Speak (Hinglish / English)';
+    btn.innerText = 'Tap & Speak (Hinglish / English)';
   };
 }
 
 function toggleMic() {
   if (!recognition) {
-    alert('Browser SpeechRecognition not supported here—use the text simulator box below!');
+    alert('Browser SpeechRecognition not supported here - use the text simulator box below!');
     return;
   }
   const btn = document.getElementById('micBtn');
   btn.classList.add('listening');
-  btn.innerText = '🔴 Listening... Speak now';
+  btn.innerText = 'Listening... Speak now';
   recognition.start();
 }
 
 function speak(text) {
   if ('speechSynthesis' in window) {
-    window.speech
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-IN';
+    window.speechSynthesis.speak(u);
+  }
+}
+
+async function sendText(transcript) {
+  if (!transcript || !transcript.trim()) return;
+  const res = await fetch('/api/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transcript })
+  });
+  const data = await res.json();
+  const box = document.getElementById('replyBox');
+  box.className = 'reply ' + (data.status === 'warn' ? 'warn' : '');
+  box.innerText = data.spoken;
+  speak(data.spoken);
+  renderState(data);
+}
+
+function renderState(data) {
+  const tbody = document.getElementById('khataBody');
+  tbody.innerHTML = Object.entries(data.customers).map(([name, info]) => `
+    <tr>
+      <td><strong>${name}</strong><br><small style="color:#6b7280;">${info.phone}</small></td>
+      <td><small>${info.history[info.history.length - 1] || '-'}</small></td>
+      <td class="bal ${info.balance === 0 ? 'zero' : ''}">Rs.${info.balance}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('reorderBody').innerHTML = data.reorder_list.map(i => `<li>${i}</li>`).join('');
+  if (data.whatsapp_logs && data.whatsapp_logs.length) {
+    document.getElementById('waBody').innerHTML = data.whatsapp_logs.map(m => `<div class="wa">${m}</div>`).join('');
+  }
+}
+
+fetch('/api/state').then(r => r.json()).then(renderState);
+</script>
+</body>
+</html>
