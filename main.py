@@ -1,7 +1,9 @@
 ﻿from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 import re
+import urllib.request
+import urllib.parse
 from pathlib import Path
 from datetime import datetime
 
@@ -13,6 +15,14 @@ customers = {
     "Anita Verma": {"balance": 0, "phone": "+91 98111 22334", "history": ["Settled"]},
     "Mohan Rao": {"balance": 850, "phone": "+91 98490 55667", "history": ["₹850 pulses & oil"]},
     "Deepak Yadav": {"balance": 190, "phone": "+91 98330 77889", "history": ["₹190 milk & bread"]},
+}
+
+LOCAL_NAMES = {
+    "Ramesh Sharma": {"en-IN": "Ramesh Sharma", "te-IN": "రమేష్ శర్మ", "hi-IN": "रमेश शर्मा", "ta-IN": "ரமேஷ் சர்மா", "kn-IN": "ರಮೇಶ್ ಶರ್ಮಾ", "mr-IN": "रमेश शर्मा"},
+    "Suresh Patel": {"en-IN": "Suresh Patel", "te-IN": "సురేష్ పటేల్", "hi-IN": "सुरेश पटेल", "ta-IN": "சுரேஷ் படேல்", "kn-IN": "ಸುರೇಶ್ ಪಟೇಲ್", "mr-IN": "सुरेश पटेल"},
+    "Anita Verma": {"en-IN": "Anita Verma", "te-IN": "అనిత వర్మ", "hi-IN": "अनीता वर्मा", "ta-IN": "அனிதா வர்மா", "kn-IN": "ಅನಿತಾ ವರ್ಮಾ", "mr-IN": "अनिता वर्मा"},
+    "Mohan Rao": {"en-IN": "Mohan Rao", "te-IN": "మోహన్ రావు", "hi-IN": "मोहन राव", "ta-IN": "மோகன் ராவ்", "kn-IN": "ಮೋಹನ್ ರಾವ್", "mr-IN": "मोहन राव"},
+    "Deepak Yadav": {"en-IN": "Deepak Yadav", "te-IN": "దీపక్ యాదవ్", "hi-IN": "दीपक यादव", "ta-IN": "தீபக் யாதவ்", "kn-IN": "ದೀಪಕ್ ಯಾದವ್", "mr-IN": "दीपक यादव"},
 }
 
 reorder_list = ["Toor Dal (5kg)", "Sunflower Oil (1L pouches)", "Amul Butter", "Surf Excel"]
@@ -32,15 +42,15 @@ TEMPLATES = {
         "fallback": "Sorry, I did not catch that clearly. You can say: Add 145 rupees to Ramesh Sharma, or How much does Ramesh owe?"
     },
     "te-IN": {
-        "credit": "సరే అండీ! {name} ఖాతాలో {amt} రూపాయలు రాశాను. ఇప్పుడు మొత్తం బాకీ {bal} రూపాయలు.",
-        "payment": "ధన్యవాదాలు! {name} ఇచ్చిన {amt} రూపాయలు జమ చేశాను. మిగిలిన బాకీ {bal} రూపాయలు.",
+        "credit": "సరే అండీ! {name} గారి ఖాతాలో {amt} రూపాయలు రాశాను. ఇప్పుడు మొత్తం బాకీ {bal} రూపాయలు ఉంది.",
+        "payment": "ధన్యవాదాలు అండీ! {name} గారు ఇచ్చిన {amt} రూపాయలు జమ చేశాను. మిగిలిన బాకీ {bal} రూపాయలు.",
         "balance": "{name} గారి మొత్తం బాకీ {bal} రూపాయలు ఉంది.",
         "reorder_add": "{item} ని ఆర్డర్ లిస్ట్ లో జత చేశాను.",
         "reorder_read": "ఈ రోజు ఆర్డర్ లిస్ట్ లో ఇవి ఉన్నాయి: {items}.",
-        "undo": "సరే అండీ, చివరి ఎంట్రీ రద్దు చేశాను: {desc}.",
+        "undo": "సరే అండీ, చివరి ఎంట్రీ రద్దు చేశాను.",
         "empty_undo": "రద్దు చేయడానికి ఏమీ లేదు.",
         "clarify": "ఒకరి కంటే ఎక్కువ మంది ఉన్నారు: {names}. దయచేసి పూర్తి పేరు చెప్పండి.",
-        "fallback": "క్షమించండి, సరిగ్గా అర్థం కాలేదు. ఉదాహరణకు: రమేష్ శర్మ ఖాతాలో 145 రూపాయలు వేయి అని చెప్పండి."
+        "fallback": "క్షమించండి, సరిగ్గా అర్థం కాలేదు. ఉదాహరణకు: రమేష్ ఖాతాలో 145 రూపాయలు వేయి అని చెప్పండి."
     },
     "hi-IN": {
         "credit": "जी बिल्कुल! {name} के खाते में {amt} रुपये लिख दिए हैं। अब कुल बाकी {bal} रुपये है।",
@@ -48,10 +58,10 @@ TEMPLATES = {
         "balance": "{name} का कुल बाकी {bal} रुपये है।",
         "reorder_add": "साथ ही {item} को ऑर्डर लिस्ट में जोड़ दिया है।",
         "reorder_read": "आज की ऑर्डर लिस्ट में ये सामान है: {items}।",
-        "undo": "ठीक है, आखिरी एंट्री हटा दी है: {desc}।",
+        "undo": "ठीक है, आखिरी एंट्री हटा दी है।",
         "empty_undo": "अभी हटाने के लिए कोई एंट्री नहीं है।",
         "clarify": "एक से ज्यादा नाम मिले हैं: {names}। कृपया पूरा नाम बोलें।",
-        "fallback": "माफ़ कीजिए, समझ नहीं आया। ऐसे बोलें: रमेश शर्मा के खाते में 145 रुपये लिख दो।"
+        "fallback": "माफ़ कीजिए, समझ नहीं आया। ऐसे बोलें: रमेश के खाते में 145 रुपये लिख दो।"
     },
     "ta-IN": {
         "credit": "சரிங்க! {name} கணக்கில் {amt} ரூபாய் சேர்த்துவிட்டேன். மொத்த பாக்கி {bal} ரூபாய்.",
@@ -59,10 +69,10 @@ TEMPLATES = {
         "balance": "{name} அவர்களின் மொத்த பாக்கி {bal} ரூபாய்.",
         "reorder_add": "{item} பொருளை ஆர்டர் பட்டியலில் சேர்த்துவிட்டேன்.",
         "reorder_read": "இன்றைய ஆர்டர் பட்டியலில் உள்ளவை: {items}.",
-        "undo": "சரிங்க, கடைசி பதிவை நீக்கிவிட்டேன்: {desc}.",
+        "undo": "சரிங்க, கடைசி பதிவை நீக்கிவிட்டேன்.",
         "empty_undo": "நீக்குவதற்கு பதிவு எதுவும் இல்லை.",
         "clarify": "ஒன்றுக்கு மேற்பட்ட பெயர்கள் உள்ளன: {names}. முழுப் பெயரைச் சொல்லவும்.",
-        "fallback": "மன்னிக்கவும், புரியவில்லை. ரமேஷ் சர்மா கணக்கில் 145 ரூபாய் சேர் என்று சொல்லவும்."
+        "fallback": "மன்னிக்கவும், புரியவில்லை. ரமேஷ் கணக்கில் 145 ரூபாய் சேர் என்று சொல்லவும்."
     },
     "kn-IN": {
         "credit": "ಸರಿ! {name} ಖಾತೆಗೆ {amt} ರೂಪಾಯಿ ಸೇರಿಸಿದ್ದೇನೆ. ಒಟ್ಟು ಬಾಕಿ {bal} ರೂಪಾಯಿ ಇದೆ.",
@@ -70,10 +80,10 @@ TEMPLATES = {
         "balance": "{name} ಅವರ ಒಟ್ಟು ಬಾಕಿ {bal} ರೂಪಾಯಿ ಇದೆ.",
         "reorder_add": "{item} ಅನ್ನು ಆರ್ಡರ್ ಪಟ್ಟಿಗೆ ಸೇರಿಸಿದ್ದೇನೆ.",
         "reorder_read": "ಇಂದಿನ ಆರ್ಡರ್ ಪಟ್ಟಿಯಲ್ಲಿ ಇವುಗಳಿವೆ: {items}.",
-        "undo": "ಸರಿ, ಕೊನೆಯ ಎಂಟ್ರಿಯನ್ನು ರದ್ದುಗೊಳಿಸಿದ್ದೇನೆ: {desc}.",
+        "undo": "ಸರಿ, ಕೊನೆಯ ಎಂಟ್ರಿಯನ್ನು ರದ್ದುಗೊಳಿಸಿದ್ದೇನೆ.",
         "empty_undo": "ರದ್ದುಗೊಳಿಸಲು ಏನೂ ಇಲ್ಲ.",
         "clarify": "ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಹೆಸರುಗಳಿವೆ: {names}. ದಯವಿಟ್ಟು ಪೂರ್ಣ ಹೆಸರು ಹೇಳಿ.",
-        "fallback": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಅರ್ಥವಾಗಲಿಲ್ಲ. ರಮೇಶ್ ಶರ್ಮಾ ಖಾತೆಗೆ 145 ರೂಪಾಯಿ ಸೇರಿಸಿ ಎಂದು ಹೇಳಿ."
+        "fallback": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಅರ್ಥವಾಗಲಿಲ್ಲ. ರಮೇಶ್ ಖಾತೆಗೆ 145 ರೂಪಾಯಿ ಸೇರಿಸಿ ಎಂದು ಹೇಳಿ."
     },
     "mr-IN": {
         "credit": "ठीक आहे! {name} यांच्या खात्यात {amt} रुपये लिहिले आहेत. आता एकूण बाकी {bal} रुपये आहे.",
@@ -81,10 +91,10 @@ TEMPLATES = {
         "balance": "{name} यांची एकूण बाकी {bal} रुपये आहे.",
         "reorder_add": "{item} ऑर्डर लिस्टमध्ये जोडले आहे.",
         "reorder_read": "आजच्या ऑर्डर लिस्टमध्ये हे सामान आहे: {items}.",
-        "undo": "ठीक आहे, शेवटची नोंद रद्द केली आहे: {desc}.",
+        "undo": "ठीक आहे, शेवटची नोंद रद्द केली आहे.",
         "empty_undo": "रद्द करण्यासाठी काहीही नाही.",
         "clarify": "एकापेक्षा जास्त नावे सापडली आहेत: {names}. कृपया पूर्ण नाव सांगा.",
-        "fallback": "माफ करा, नीट समजले नाही. रमेश शर्मा खात्यात 145 रुपये लिहा असे सांगा."
+        "fallback": "माफ करा, नीट समजले नाही. रमेश खात्यात 145 रुपये लिहा असे सांगा."
     }
 }
 
@@ -108,9 +118,24 @@ def find_customer(text: str):
             found.add(full_name)
     return list(found)
 
+def disp_name(cust: str, lang: str):
+    return LOCAL_NAMES.get(cust, {}).get(lang, cust)
+
 @app.get("/", response_class=HTMLResponse)
 def serve_ui():
     return Path("index.html").read_text(encoding="utf-8")
+
+@app.get("/api/tts")
+def tts_audio(text: str, lang: str = "te-IN"):
+    tl = lang.split("-")[0]
+    q = urllib.parse.quote(text[:200])
+    url = f"https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl={tl}&q={q}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return Response(content=resp.read(), media_type="audio/mpeg")
+    except Exception:
+        return Response(status_code=204)
 
 @app.get("/api/state")
 def get_state():
@@ -145,7 +170,6 @@ def process_command(cmd: VoiceCommand):
         items_str = ", ".join(reorder_list) if reorder_list else "none"
         return {"spoken": t["reorder_read"].format(items=items_str), "status": "ok", **get_state()}
 
-    # Extract only the specific item after the LAST "add ... to reorder list"
     reorder_match = re.search(r"add\s+([^.?!]+?)\s+to\s+(?:my\s+)?reorder\s+list", text)
     if reorder_match:
         item_name = reorder_match.group(1).strip().title()
@@ -158,7 +182,7 @@ def process_command(cmd: VoiceCommand):
         matches = find_customer(raw)
         if len(matches) == 1:
             c = matches[0]
-            return {"spoken": t["balance"].format(name=c, bal=customers[c]["balance"]), "status": "ok", **get_state()}
+            return {"spoken": t["balance"].format(name=disp_name(c, cmd.lang), bal=customers[c]["balance"]), "status": "ok", **get_state()}
         elif len(matches) > 1:
             return {"spoken": t["clarify"].format(names=" or ".join(matches)), "status": "warn", **get_state()}
 
@@ -169,6 +193,7 @@ def process_command(cmd: VoiceCommand):
         if len(matches) > 1:
             return {"spoken": t["clarify"].format(names=" or ".join(matches)), "status": "warn", **get_state()}
         cust = matches[0]
+        cname = disp_name(cust, cmd.lang)
         amount = int(amt_match.group(1))
         note_match = re.search(r"for\s+([^.?!]+)", text)
         note = note_match.group(1).strip() if note_match else "groceries"
@@ -179,14 +204,14 @@ def process_command(cmd: VoiceCommand):
             undo_stack.append({"type": "payment", "customer": cust, "amount": amount, "desc": f"₹{amount} from {cust}"})
             new_bal = customers[cust]["balance"]
             whatsapp_logs.append(f"WhatsApp to {cust}: Received ₹{amount}. Remaining balance: ₹{new_bal}.")
-            responses.insert(0, t["payment"].format(amt=amount, name=cust, bal=new_bal))
+            responses.insert(0, t["payment"].format(amt=amount, name=cname, bal=new_bal))
         else:
             customers[cust]["balance"] += amount
             customers[cust]["history"].append(f"+₹{amount} ({note}) ({datetime.now().strftime('%I:%M %p')})")
             undo_stack.append({"type": "credit", "customer": cust, "amount": amount, "desc": f"₹{amount} to {cust}"})
             new_bal = customers[cust]["balance"]
             whatsapp_logs.append(f"WhatsApp to {cust}: Added ₹{amount} ({note}). Total due: ₹{new_bal}.")
-            responses.insert(0, t["credit"].format(amt=amount, name=cust, bal=new_bal))
+            responses.insert(0, t["credit"].format(amt=amount, name=cname, bal=new_bal))
 
     if responses:
         return {"spoken": " ".join(responses), "status": "ok", **get_state()}
