@@ -7,9 +7,11 @@
   <style>
     body { font-family: system-ui, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; color: #1f2937; }
     .container { max-width: 920px; margin: auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
     h1 { margin: 0; font-size: 1.5rem; color: #065f46; }
-    .badge { background: #d1fae5; color: #065f46; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+    .controls { display: flex; align-items: center; gap: 10px; }
+    select { padding: 8px 12px; border-radius: 8px; border: 1px solid #059669; font-weight: 600; color: #065f46; background: #ecfdf5; cursor: pointer; }
+    .badge { background: #d1fae5; color: #065f46; padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
     .mic-card { background: white; padding: 20px; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); text-align: center; margin-bottom: 18px; }
     .mic-btn { background: #059669; color: white; border: none; padding: 16px 28px; font-size: 1.1rem; border-radius: 999px; cursor: pointer; font-weight: 600; }
     .mic-btn.listening { background: #dc2626; animation: pulse 1.2s infinite; }
@@ -20,7 +22,7 @@
     button.undo { background: #f59e0b; color: #111827; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
     .chip { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 999px; padding: 5px 11px; font-size: 0.8rem; cursor: pointer; }
-    .reply { margin-top: 14px; padding: 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; font-weight: 500; }
+    .reply { margin-top: 14px; padding: 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; font-weight: 500; font-size: 1rem; }
     .reply.warn { background: #fef3c7; border-color: #fde68a; }
     .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
     .card { background: white; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
@@ -36,23 +38,33 @@
 <div class="container">
   <header>
     <h1>Kiranakhata Voice</h1>
-    <span class="badge">Offline-Ready | Zero API Keys Needed</span>
+    <div class="controls">
+      <select id="langSelect" onchange="updateLanguage()">
+        <option value="en-IN">English / Hinglish (India)</option>
+        <option value="te-IN">తెలుగు (Telugu)</option>
+        <option value="hi-IN">हिंदी (Hindi)</option>
+        <option value="ta-IN">தமிழ் (Tamil)</option>
+        <option value="kn-IN">ಕನ್ನಡ (Kannada)</option>
+        <option value="mr-IN">मराठी (Marathi)</option>
+      </select>
+      <span class="badge">6 Indian Languages | Zero API Keys</span>
+    </div>
   </header>
 
   <div class="mic-card">
-    <button id="micBtn" class="mic-btn" onclick="toggleMic()">Tap &amp; Speak (Hinglish / English)</button>
-    <div class="chips">
+    <button id="micBtn" class="mic-btn" onclick="toggleMic()">Tap &amp; Speak in Your Language</button>
+    <div class="chips" id="chipBox">
       <span class="chip" onclick="sendText(this.innerText)">Add 145 rupees to Ramesh Sharma's khata for 2kg rice and cooking oil. Add Tata Salt to my reorder list.</span>
       <span class="chip" onclick="sendText(this.innerText)">Ramesh Sharma gave 500 rupees cash.</span>
       <span class="chip" onclick="sendText(this.innerText)">How much does Ramesh owe?</span>
       <span class="chip" onclick="sendText(this.innerText)">Read today's reorder list.</span>
     </div>
     <div class="sim-row">
-      <input id="cmdInput" placeholder="Or type/simulate voice command here..." onkeydown="if(event.key==='Enter') sendText(this.value)" />
+      <input id="cmdInput" placeholder="Speak or type in English, Telugu, Hindi, Tamil, Kannada, Marathi..." onkeydown="if(event.key==='Enter') sendText(this.value)" />
       <button class="sec" onclick="sendText(document.getElementById('cmdInput').value)">Run</button>
       <button class="undo" onclick="sendText('Cancel last entry')">Undo</button>
     </div>
-    <div id="replyBox" class="reply">Assistant ready. Tap the mic or click a sample phrase above.</div>
+    <div id="replyBox" class="reply">Namaste! Select your language above, tap the mic, and speak naturally.</div>
   </div>
 
   <div class="grid">
@@ -78,6 +90,52 @@
 
 <script>
 let recognition = null;
+const SAMPLE_CHIPS = {
+  "en-IN": [
+    "Add 145 rupees to Ramesh Sharma's khata for 2kg rice and cooking oil. Add Tata Salt to my reorder list.",
+    "Ramesh Sharma gave 500 rupees cash.",
+    "How much does Ramesh owe?",
+    "Read today's reorder list."
+  ],
+  "te-IN": [
+    "రమేష్ ఖాతాలో 145 రూపాయలు వేయి",
+    "రమేష్ 500 రూపాయలు ఇచ్చాడు",
+    "రమేష్ బాకీ ఎంత ఉంది?",
+    "ఈ రోజు ఆర్డర్ లిస్ట్ చదువు"
+  ],
+  "hi-IN": [
+    "रमेश के खाते में 145 रुपये लिख दो",
+    "रमेश ने 500 रुपये जमा किए",
+    "रमेश का कितना बाकी है?",
+    "आज की ऑर्डर लिस्ट पढ़ो"
+  ],
+  "ta-IN": [
+    "ரமேஷ் கணக்கில் 145 ரூபாய் சேர்",
+    "ரமேஷ் 500 ரூபாய் கொடுத்தார்",
+    "ரமேஷ் பாக்கி எவ்வளவு?",
+    "இன்றைய ஆர்டர் பட்டியல் படி"
+  ],
+  "kn-IN": [
+    "ರಮೇಶ್ ಖಾತೆಗೆ 145 ರೂಪಾಯಿ ಸೇರಿಸಿ",
+    "ರಮೇಶ್ 500 ರೂಪಾಯಿ ಕೊಟ್ಟರು",
+    "ರಮೇಶ್ ಬಾಕಿ ಎಷ್ಟು ಇದೆ?",
+    "ಇಂದಿನ ಆರ್ಡರ್ ಪಟ್ಟಿ ಓದಿ"
+  ],
+  "mr-IN": [
+    "रमेश खात्यात 145 रुपये लिहा",
+    "रमेश ने 500 रुपये दिले",
+    "रमेश ची बाकी किती आहे?",
+    "आजची ऑर्डर लिस्ट वाचा"
+  ]
+};
+
+function updateLanguage() {
+  const lang = document.getElementById('langSelect').value;
+  if (recognition) recognition.lang = lang;
+  const chips = SAMPLE_CHIPS[lang] || SAMPLE_CHIPS["en-IN"];
+  document.getElementById('chipBox').innerHTML = chips.map(c => `<span class="chip" onclick="sendText(this.innerText)">${c}</span>`).join('');
+}
+
 if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   recognition = new SR();
@@ -91,7 +149,7 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
   recognition.onend = () => {
     const btn = document.getElementById('micBtn');
     btn.classList.remove('listening');
-    btn.innerText = 'Tap & Speak (Hinglish / English)';
+    btn.innerText = 'Tap & Speak in Your Language';
   };
 }
 
@@ -100,33 +158,36 @@ function toggleMic() {
     alert('Browser SpeechRecognition not supported here - use the text simulator box below!');
     return;
   }
+  recognition.lang = document.getElementById('langSelect').value;
   const btn = document.getElementById('micBtn');
   btn.classList.add('listening');
   btn.innerText = 'Listening... Speak now';
   recognition.start();
 }
 
-function speak(text) {
+function speak(text, lang) {
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-IN';
+    u.lang = lang;
+    u.rate = 0.95;
     window.speechSynthesis.speak(u);
   }
 }
 
 async function sendText(transcript) {
   if (!transcript || !transcript.trim()) return;
+  const lang = document.getElementById('langSelect').value;
   const res = await fetch('/api/command', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcript })
+    body: JSON.stringify({ transcript, lang })
   });
   const data = await res.json();
   const box = document.getElementById('replyBox');
   box.className = 'reply ' + (data.status === 'warn' ? 'warn' : '');
   box.innerText = data.spoken;
-  speak(data.spoken);
+  speak(data.spoken, lang);
   renderState(data);
 }
 
