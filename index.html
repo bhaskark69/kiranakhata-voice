@@ -1,1 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kiranakhata Voice</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; color: #1f2937; }
+    .container { max-width: 920px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.5rem; color: #065f46; }
+    .badge { background: #d1fae5; color: #065f46; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+    .mic-card { background: white; padding: 20px; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); text-align: center; margin-bottom: 18px; }
+    .mic-btn { background: #059669; color: white; border: none; padding: 16px 28px; font-size: 1.1rem; border-radius: 999px; cursor: pointer; font-weight: 600; }
+    .mic-btn.listening { background: #dc2626; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+    .sim-row { display: flex; gap: 8px; margin-top: 14px; }
+    input { flex: 1; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
+    button.sec { background: #1f2937; color: white; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+    button.undo { background: #f59e0b; color: #111827; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+    .chip { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 999px; padding: 5px 11px; font-size: 0.8rem; cursor: pointer; }
+    .reply { margin-top: 14px; padding: 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; font-weight: 500; }
+    .reply.warn { background: #fef3c7; border-color: #fde68a; }
+    .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+    .card { background: white; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e5e7eb; }
+    .bal { font-weight: 700; color: #b91c1c; }
+    .bal.zero { color: #059669; }
+    .wa { font-size: 0.82rem; background: #f0fdf4; border-left: 3px solid #22c55e; padding: 6px 8px; margin-bottom: 6px; border-radius: 4px; }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎙️ Kiranakhata Voice</h1>
+    <span class="badge">Offline-Ready · Zero API Keys Needed</span>
+  </header>
 
+  <div class="mic-card">
+    <button id="micBtn" class="mic-btn" onclick="toggleMic()">🎤 Tap & Speak (Hinglish / English)</button>
+    <div class="chips">
+      <span class="chip" onclick="sendText(this.innerText)">Add 145 rupees to Ramesh Sharma's khata for 2kg rice and cooking oil. Add Tata Salt to my reorder list.</span>
+      <span class="chip" onclick="sendText(this.innerText)">Ramesh Sharma gave 500 rupees cash.</span>
+      <span class="chip" onclick="sendText(this.innerText)">How much does Ramesh owe?</span>
+      <span class="chip" onclick="sendText(this.innerText)">Read today's reorder list.</span>
+    </div>
+    <div class="sim-row">
+      <input id="cmdInput" placeholder="Or type/simulate voice command here..." onkeydown="if(event.key==='Enter') sendText(this.value)" />
+      <button class="sec" onclick="sendText(document.getElementById('cmdInput').value)">Run</button>
+      <button class="undo" onclick="sendText('Cancel last entry')">↩ Undo</button>
+    </div>
+    <div id="replyBox" class="reply">Assistant ready. Tap the mic or click a sample phrase above.</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>📒 Customer Udhaar Khata</h3>
+      <table>
+        <thead><tr><th>Customer</th><th>Last Entry</th><th>Pending</th></tr></thead>
+        <tbody id="khataBody"></tbody>
+      </table>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:16px;">
+        <h3>🛒 Today's Reorder List</h3>
+        <ul id="reorderBody" style="padding-left:18px; margin:8px 0;"></ul>
+      </div>
+      <div class="card">
+        <h3>💬 WhatsApp Receipt Queue</h3>
+        <div id="waBody"><small style="color:#6b7280;">Receipts appear here after transactions.</small></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let recognition = null;
+if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.lang = 'en-IN';
+  recognition.interimResults = false;
+  recognition.onresult = (e) => {
+    const transcript = e.results[0][0].transcript;
+    document.getElementById('cmdInput').value = transcript;
+    sendText(transcript);
+  };
+  recognition.onend = () => {
+    const btn = document.getElementById('micBtn');
+    btn.classList.remove('listening');
+    btn.innerText = '🎤 Tap & Speak (Hinglish / English)';
+  };
+}
+
+function toggleMic() {
+  if (!recognition) {
+    alert('Browser SpeechRecognition not supported here—use the text simulator box below!');
+    return;
+  }
+  const btn = document.getElementById('micBtn');
+  btn.classList.add('listening');
+  btn.innerText = '🔴 Listening... Speak now';
+  recognition.start();
+}
+
+function speak(text) {
+  if ('speechSynthesis' in window) {
+    window.speech
